@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KM and forest plot tools</title>
+<meta name="claude:search" content="Two browser tools for clinical research figures: a Kaplan–Meier plotter that turns survival tables (Excel or CSV, such as TriNetX exports) into cumulative incidence or survival curves, and a forest plot builder that pulls hazard, risk or odds ratios from TriNetX Compare Outcomes Word reports. Each figure is saved as a 300 dpi TIFF. No R or other software is needed; files are processed in the browser.">
+<style>
+/* No web fonts or other online files: the page must work on a PC with no internet. */
+:root{--bg:#ffe3dc;--panel:#fff6f3;--field:#fff;--ink:#1a1817;--mute:#6b5d58;--line:#efc9bf;--teal:#0d7680;--claret:#990f3d}
+@supports (color:light-dark(#000,#fff)){
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff6f3,#271e1a);--field:light-dark(#fff,#1c1512);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6b5d58,#b8a8a1);--line:light-dark(#efc9bf,#4a3a33);--teal:light-dark(#0d7680,#4fb6bf);--claret:light-dark(#990f3d,#e0577f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",Arial,Helvetica,sans-serif;overflow-x:hidden}
+#compat{background:#990f3d;color:#fff;padding:14px 20px;font-weight:600}
+#compat[hidden]{display:none}
+footer{max-width:1240px;margin:0 auto;padding:0 20px 32px;color:var(--mute);font-size:14px}
+header{max-width:1240px;margin:0 auto;padding:22px 20px 0}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;font-weight:800;margin:0}
+header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
+nav{max-width:1240px;margin:0 auto;padding:16px 20px 0;display:flex;gap:6px;flex-wrap:wrap;border-bottom:2px solid var(--line)}
+nav a{padding:10px 18px;min-height:44px;font-weight:800;text-decoration:none;color:var(--mute);border-radius:8px 8px 0 0;border:2px solid transparent;border-bottom:0;margin-bottom:-2px}
+nav a[aria-current=page]{color:var(--ink);background:var(--panel);border-color:var(--line)}
+.view{max-width:1240px;margin:0 auto;padding:16px 20px 40px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px}
+.view[hidden]{display:none}
+@media(max-width:860px){.view{grid-template-columns:minmax(0,1fr)}}
+.col{display:grid;gap:20px;align-content:start}
+.wide{grid-column:1/-1}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+h2{font-size:17px;font-weight:800;margin:0 0 10px}
+label{display:block;font-size:14px;margin:0 0 10px;color:var(--mute)}
+label>input,label>select{display:block;width:100%;margin-top:3px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input[type=text],input[type=number],select{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--teal);vertical-align:middle;margin-right:6px;flex:none}
+.chk{display:flex;align-items:center;color:var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
+button{min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--teal);background:transparent;color:var(--teal);font-weight:600;cursor:pointer}
+button.main{background:var(--teal);color:#fff}
+button.mini{min-height:36px;min-width:36px;padding:2px 8px}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--claret);outline-offset:2px}
+.drop{border:2px dashed var(--teal);border-radius:10px;padding:18px;text-align:center;cursor:pointer;margin-bottom:12px}
+.drop.over{background:var(--field)}
+.drop b{color:var(--teal)}
+.files{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.files li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+.files li.sel{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+.files small{display:block;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.files input[type=text]{width:100%}
+.radio{width:20px;height:20px;accent-color:var(--teal)}
+.paper{background:#fff;border:1px solid var(--line);border-radius:6px;overflow:auto}
+canvas{display:block;width:100%;height:auto}
+.paper svg{display:block;max-width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 0}
+.msg{font-size:14px;color:var(--claret);margin:8px 0 0;min-height:1.4em;white-space:pre-wrap}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+details{margin-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:middle}
+th{font-weight:600;color:var(--mute);white-space:nowrap}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td input[type=text]{width:100%;min-width:160px}
+.empty{color:var(--mute)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="compat" role="alert" hidden>This browser is too old for this tool. Please open this file in a current version of Google Chrome, Microsoft Edge, Firefox or Safari.</div>
+<noscript><div style="background:#990f3d;color:#fff;padding:14px 20px;font-weight:600">JavaScript is turned off. Please allow it for this page, or open the file in Google Chrome or Microsoft Edge.</div></noscript>
+<header>
+  <h1>KM and forest plots → TIFF</h1>
+  <p>Make publication figures from TriNetX exports without R. Your files are read in this browser and never uploaded. Each figure saves as a 300 dpi TIFF.</p>
+</header>
+<nav aria-label="Tools">
+  <a href="#km" id="tab-km">Kaplan–Meier plot</a>
+  <a href="#forest" id="tab-forest">Forest plot</a>
+</nav>
+
+<!-- ======================= KM PLOT ======================= -->
+<div class="view" id="view-km">
+  <div class="col">
+    <section>
+      <h2>1. Data files</h2>
+      <div class="drop" id="km-drop" tabindex="0" role="button"><b>Choose files</b> or drop .xlsx / .csv here<input id="km-file" type="file" accept=".xlsx,.csv,.txt" multiple hidden></div>
+      <ul class="files" id="km-files"></ul>
+      <p class="note" id="km-sampleNote"></p>
+      <details>
+        <summary>Expected columns</summary>
+        <p class="note">The first sheet (or CSV) has a header row, then 7 columns in this order: time · cohort 1 survival · its 95% CI lower · upper · cohort 2 survival · lower · upper. Blank cells are fine. Each curve stays flat at its last value until the next one, as in a normal KM plot.</p>
+      </details>
+    </section>
+    <section>
+      <h2>2. Labels</h2>
+      <label>Plot
+        <select id="km-mode"><option value="inc">Cumulative incidence (1 − survival)</option><option value="surv">Survival probability</option></select></label>
+      <label>Y-axis label ({outcome} = outcome name)<input id="km-ylab" type="text"></label>
+      <label>X-axis label<input id="km-xlab" type="text"></label>
+      <div class="row">
+        <label>Cohort 1 legend<input id="km-lab1" type="text"></label>
+        <label>Cohort 2 legend<input id="km-lab2" type="text"></label>
+      </div>
+      <label>Legend position
+        <select id="km-legpos"><option value="topleft">Top left</option><option value="topright">Top right</option><option value="bottomleft">Bottom left</option><option value="bottomright">Bottom right</option><option value="none">No legend</option></select></label>
+      <label>Plot title (optional)<input id="km-title" type="text"></label>
+    </section>
+    <section>
+      <h2>3. Axes &amp; style</h2>
+      <div class="row">
+        <label>X max (days)<input id="km-xmax" type="number" min="1" placeholder="auto"></label>
+        <label>Y max<input id="km-ymax" type="number" step="0.005" placeholder="auto"></label>
+      </div>
+      <label>Line style
+        <select id="km-style"><option value="bw">Black &amp; white (solid / dashed)</option><option value="color">Colour (blue / red)</option></select></label>
+      <label class="chk"><input id="km-ci" type="checkbox" checked>Show 95% CI bands</label>
+      <label class="chk"><input id="km-step" type="checkbox" checked>Step-function curves (KM style)</label>
+      <div class="row">
+        <label>Width (in)<input id="km-w" type="number" step="0.5" min="2" max="14"></label>
+        <label>Height (in)<input id="km-h" type="number" step="0.5" min="2" max="14"></label>
+        <label>Resolution (dpi)<input id="km-dpi" type="number" step="50" min="72" max="1200"></label>
+        <label>Font size (pt)<input id="km-pt" type="number" step="1" min="6" max="24"></label>
+      </div>
+      <button id="km-reset" type="button">Reset to defaults</button>
+    </section>
+  </div>
+  <section>
+    <h2 id="km-pvTitle">Preview</h2>
+    <div class="paper"><canvas id="km-cv"></canvas></div>
+    <div class="bar">
+      <button class="main" id="km-saveOne" type="button">Download TIFF</button>
+      <button id="km-saveAll" type="button">Download all TIFFs</button>
+      <span class="note" id="km-dims"></span>
+    </div>
+    <p class="msg" id="km-msg" role="status"></p>
+  </section>
+</div>
+
+<!-- ======================= FOREST PLOT ======================= -->
+<div class="view" id="view-forest" hidden>
+  <div class="col">
+    <section>
+      <h2>1. TriNetX reports</h2>
+      <div class="drop" id="fp-drop" tabindex="0" role="button"><b>Choose files</b> or drop Compare Outcomes reports (.docx) here<input id="fp-file" type="file" accept=".docx" multiple hidden></div>
+      <p class="note" id="fp-sampleNote"></p>
+      <p class="msg" id="fp-log"></p>
+    </section>
+    <section>
+      <h2>2. Plot settings</h2>
+      <label>Measure
+        <select id="fp-measure"><option value="HR">Hazard ratio (Kaplan–Meier)</option><option value="RR">Risk ratio</option><option value="OR">Odds ratio</option></select></label>
+      <label>Column header<input id="fp-hdrVar" type="text" value="Outcome"></label>
+      <div class="row">
+        <label>Estimate header<input id="fp-hdrEst" type="text" value="adjusted HR"></label>
+        <label>Axis label<input id="fp-axisLbl" type="text" value="adjusted HR (95%CI)"></label>
+      </div>
+      <label>Significance stars
+        <select id="fp-starSrc"><option value="wald">From 95% CI (Wald test)</option><option value="logrank">From log-rank p</option><option value="none">None</option></select></label>
+      <div class="row">
+        <label>X min<input id="fp-xmin" type="number" step="0.05" placeholder="auto"></label>
+        <label>X max<input id="fp-xmax" type="number" step="0.5" placeholder="auto"></label>
+        <label>Decimals<input id="fp-dec" type="number" min="1" max="4" value="2"></label>
+        <label>Resolution (dpi)<input id="fp-dpi" type="number" step="50" min="72" max="1200" value="300"></label>
+      </div>
+      <label class="chk"><input id="fp-showN" type="checkbox">Show events/N columns</label>
+    </section>
+  </div>
+  <section>
+    <h2>Preview</h2>
+    <div class="paper" id="fp-plot"></div>
+    <div class="bar">
+      <button class="main" id="fp-tiff" type="button">Download TIFF</button>
+      <button id="fp-svg" type="button">Download SVG</button>
+      <button id="fp-csv" type="button">Download CSV</button>
+    </div>
+    <p class="msg" id="fp-msg" role="status"></p>
+  </section>
+  <section class="wide">
+    <h2>3. Extracted outcomes</h2>
+    <p class="note" style="margin:0 0 8px">Untick to hide, use the arrows to reorder, and edit the label shown in the plot.</p>
+    <div class="scroll">
+      <table id="fp-tbl">
+        <thead><tr><th>Show</th><th>Order</th><th>Label in plot</th><th>Source</th><th>Cohort 1 events / n</th><th>Cohort 2 events / n</th><th>Estimate</th><th>95% CI</th><th>p (Wald)</th><th>p (log-rank)</th><th>p (proportionality)</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button id="fp-clear" type="button" style="margin-top:10px">Clear all</button>
+  </section>
+</div>
+<footer>
+  <p>Works offline on any Windows or Mac computer: no R, no installation and no internet needed. Keep this page as an .html file and double-click it to open it in Google Chrome, Microsoft Edge, Firefox or Safari. Your data files never leave your computer.</p>
+</footer>
+
+<script>
+{
+/* =================== shared helpers =================== */
+const $ = id => document.getElementById(id);
+const last = a => a[a.length - 1];
+
+/* Unzipping .docx/.xlsx: the browser's built-in decompressor when present, else this plain-JavaScript one (RFC 1951). */
+const LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+const LEXT  = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+const DBASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+const DEXT  = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+const CLORDER = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+function inflateJS(src){
+  let out = new Uint8Array(Math.max(1024, src.length * 4)), op = 0, bp = 0;
+  const room = n => { if (op + n > out.length){ let m = out.length * 2; while (m < op + n) m *= 2; const t = new Uint8Array(m); t.set(out.subarray(0, op)); out = t; } };
+  const bits = n => { let v = 0; for (let i = 0; i < n; i++){ if ((bp >> 3) >= src.length) throw new Error("file is damaged"); v |= ((src[bp >> 3] >> (bp & 7)) & 1) << i; bp++; } return v; };
+  const build = lens => {
+    const count = new Uint16Array(16), offs = new Uint16Array(16), sym = new Uint16Array(lens.length);
+    for (const l of lens) count[l]++;
+    count[0] = 0;
+    for (let i = 1; i < 16; i++) offs[i] = offs[i-1] + count[i-1];
+    for (let s = 0; s < lens.length; s++) if (lens[s]) sym[offs[lens[s]]++] = s;
+    return {count, sym};
+  };
+  const decode = h => {
+    let code = 0, first = 0, index = 0;
+    for (let len = 1; len < 16; len++){
+      code |= bits(1); const c = h.count[len];
+      if (code - c < first) return h.sym[index + (code - first)];
+      index += c; first += c; first <<= 1; code <<= 1;
+    }
+    throw new Error("file is damaged");
+  };
+  let fixedL = null, fixedD = null, final = 0;
+  do {
+    final = bits(1); const type = bits(2);
+    if (type === 0){
+      bp = (bp + 7) & ~7; let p = bp >> 3;
+      const len = src[p] | (src[p+1] << 8); p += 4;
+      room(len); out.set(src.subarray(p, p + len), op); op += len; bp = (p + len) * 8;
+      continue;
+    }
+    let L, D;
+    if (type === 1){
+      if (!fixedL){
+        const l = new Uint8Array(288); l.fill(8, 0, 144); l.fill(9, 144, 256); l.fill(7, 256, 280); l.fill(8, 280, 288);
+        fixedL = build(l); fixedD = build(new Uint8Array(30).fill(5));
+      }
+      L = fixedL; D = fixedD;
+    } else if (type === 2){
+      const nlen = bits(5) + 257, ndist = bits(5) + 1, ncode = bits(4) + 4;
+      const cl = new Uint8Array(19); for (let i = 0; i < ncode; i++) cl[CLORDER[i]] = bits(3);
+      const ch = build(cl), lens = new Uint8Array(nlen + ndist);
+      for (let i = 0; i < nlen + ndist;){
+        let s = decode(ch);
+        if (s < 16){ lens[i++] = s; continue; }
+        let v = 0, rep;
+        if (s === 16){ if (!i) throw new Error("file is damaged"); v = lens[i-1]; rep = 3 + bits(2); }
+        else if (s === 17) rep = 3 + bits(3); else rep = 11 + bits(7);
+        while (rep--) lens[i++] = v;
+      }
+      L = build(lens.subarray(0, nlen)); D = build(lens.subarray(nlen));
+    } else throw new Error("file is damaged");
+    for (;;){
+      let s = decode(L);
+      if (s < 256){ room(1); out[op++] = s; continue; }
+      if (s === 256) break;
+      s -= 257; const len = LBASE[s] + bits(LEXT[s]);
+      const ds = decode(D), dist = DBASE[ds] + bits(DEXT[ds]);
+      if (dist > op) throw new Error("file is damaged");
+      room(len); for (let k = 0; k < len; k++){ out[op] = out[op - dist]; op++; }
+    }
+  } while (!final);
+  return out.subarray(0, op);
+}
+async function inflate(d){
+  if (typeof DecompressionStream === "function"){
+    try { const s = new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw")); return new Uint8Array(await new Response(s).arrayBuffer()); }
+    catch(e) { /* fall through to the JavaScript version */ }
+  }
+  return inflateJS(d);
+}
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+
+async function unzip(buf, wanted){
+  const b = new Uint8Array(buf), dv = new DataView(buf); let e = -1;
+  for (let i = b.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50){ e = i; break; }
+  if (e < 0) throw new Error("not a valid Office file");
+  const n = dv.getUint16(e + 10, true); let off = dv.getUint32(e + 16, true); const out = {};
+  for (let i = 0; i < n; i++){
+    const m = dv.getUint16(off + 10, true), cs = dv.getUint32(off + 20, true), fl = dv.getUint16(off + 28, true),
+      xl = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lo = dv.getUint32(off + 42, true);
+    const name = new TextDecoder().decode(b.subarray(off + 46, off + 46 + fl));
+    if (wanted(name)){
+      const st = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), d = b.subarray(st, st + cs);
+      out[name] = new TextDecoder().decode(m === 8 ? await inflate(d) : d);
+    }
+    off += 46 + fl + xl + cl;
+  }
+  return out;
+}
+const xmlDoc = s => new DOMParser().parseFromString(s, "application/xml");
+const byTag = (el, t) => Array.from(el.getElementsByTagNameNS("*", t));
+
+/* TIFF: baseline RGB, PackBits compression, resolution tags */
+function packRow(src, start, len, out){
+  let i = 0;
+  while (i < len){
+    let run = 1;
+    while (i + run < len && run < 128 && src[start + i + run] === src[start + i]) run++;
+    if (run > 1){ out.push(257 - run, src[start + i]); i += run; continue; }
+    let j = i + 1;
+    while (j < len && j - i < 128 && !(j + 1 < len && src[start + j] === src[start + j + 1])) j++;
+    out.push(j - i - 1); for (let k = i; k < j; k++) out.push(src[start + k]); i = j;
+  }
+}
+function encodeTIFF(rgba, w, h, dpi){
+  const rgb = new Uint8Array(w * h * 3);
+  for (let i = 0, j = 0; i < rgba.length; i += 4){ rgb[j++] = rgba[i]; rgb[j++] = rgba[i+1]; rgb[j++] = rgba[i+2]; }
+  const chunks = []; let total = 0;
+  for (let y = 0; y < h; y++){ const out = []; packRow(rgb, y*w*3, w*3, out); const a = Uint8Array.from(out); chunks.push(a); total += a.length; }
+  const nTags = 13, ifdEnd = 8 + 2 + nTags*12 + 4, bps = ifdEnd, xr = bps + 6, yr = xr + 8, img = yr + 8;
+  const hd = new ArrayBuffer(img), dv = new DataView(hd); let p = 10;
+  dv.setUint16(0, 0x4949); dv.setUint16(2, 42, true); dv.setUint32(4, 8, true); dv.setUint16(8, nTags, true);
+  const tag = (id, type, n, v) => { dv.setUint16(p, id, true); dv.setUint16(p+2, type, true); dv.setUint32(p+4, n, true); if (type === 3 && n === 1) dv.setUint16(p+8, v, true); else dv.setUint32(p+8, v, true); p += 12; };
+  tag(256,4,1,w); tag(257,4,1,h); tag(258,3,3,bps); tag(259,3,1,32773); tag(262,3,1,2); tag(273,4,1,img); tag(277,3,1,3);
+  tag(278,4,1,h); tag(279,4,1,total); tag(282,5,1,xr); tag(283,5,1,yr); tag(284,3,1,1); tag(296,3,1,2);
+  dv.setUint32(p, 0, true);
+  for (let i = 0; i < 3; i++) dv.setUint16(bps + 2*i, 8, true);
+  dv.setUint32(xr, dpi, true); dv.setUint32(xr+4, 1, true); dv.setUint32(yr, dpi, true); dv.setUint32(yr+4, 1, true);
+  return new Blob([hd, ...chunks], {type: "image/tiff"});
+}
+
+/* Saving: the claude.ai downloads capability inside its sandboxed frame, else a normal browser download */
+let framed = false; try { framed = window.top !== window.self; } catch(e) { framed = true; }
+const hasClaude = () => typeof window.claude?.use === "function";
+const inClaude = framed || hasClaude();
+let dl = null, dlReady = !inClaude;
+const saveWatchers = [];
+const canSave = () => dlReady && (!inClaude || !!dl);
+const BLOCKED = "Saving files isn't available in this view. Open this page in claude.ai, or use the offline copy of this tool (one HTML file that runs in any browser).";
+if (inClaude){
+  (async () => {
+    for (let i = 0; i < 50 && !hasClaude(); i++) await new Promise(r => setTimeout(r, 100));
+    try { if (hasClaude()) dl = await window.claude.use("downloads"); } catch(e) {}
+    dlReady = true; saveWatchers.forEach(f => f());
+  })();
+}
+async function saveBlob(name, blob){
+  if (!inClaude){
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return true;
+  }
+  if (!dl) return false;
+  try { await dl.save({filename: name, data: blob}); return true; }
+  catch(e){ if (e && e.code === "declined") return false; throw e; }
+}
+const errText = e => e?.message || e?.code || String(e);
+
+/* Tabs on the URL hash */
+function route(){
+  const v = location.hash === "#forest" ? "forest" : "km";
+  for (const k of ["km", "forest"]){ $("view-" + k).hidden = k !== v; if (k === v) $("tab-" + k).setAttribute("aria-current", "page"); else $("tab-" + k).removeAttribute("aria-current"); }
+  if (v === "forest") fpRenderPlot(); else kmDraw();
+}
+
+/* =================== KM PLOT =================== */
+const kmEl = id => $("km-" + id);
+const KM_DEF = {mode:"inc", ylab:"Cumulative Incidence of {outcome}", xlab:"Time (Days)", lab1:"GLP-1RA group", lab2:"Control group",
+  legpos:"topleft", title:"", xmax:"", ymax:"", style:"bw", ci:true, step:true, w:7, h:6, dpi:300, pt:12};
+const KM_KEYS = Object.keys(KM_DEF);
+let kmFiles = [], kmSel = 0;
+
+function kmLoadSettings(){
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem("kmtiff.settings") || "{}"); } catch(e) {}
+  for (const k of KM_KEYS){ const el = kmEl(k), v = k in s ? s[k] : KM_DEF[k]; if (el.type === "checkbox") el.checked = !!v; else el.value = v; }
+}
+function kmOpt(){ const o = {}; for (const k of KM_KEYS){ const el = kmEl(k); o[k] = el.type === "checkbox" ? el.checked : el.value; } return o; }
+function kmSaveSettings(){ const o = kmOpt(); try { localStorage.setItem("kmtiff.settings", JSON.stringify(o)); } catch(e) {} return o; }
+
+async function readXlsx(buf){
+  const z = await unzip(buf, n => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  let sheetPath = null;
+  if (z["xl/workbook.xml"] && z["xl/_rels/workbook.xml.rels"]){
+    const first = byTag(xmlDoc(z["xl/workbook.xml"]), "sheet")[0];
+    const rid = first && (first.getAttribute("r:id") || first.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
+    const rel = byTag(xmlDoc(z["xl/_rels/workbook.xml.rels"]), "Relationship").find(r => r.getAttribute("Id") === rid);
+    if (rel){ const t = rel.getAttribute("Target").replace(/^\/?(xl\/)?/, ""); sheetPath = "xl/" + t; }
+  }
+  if (!sheetPath || !z[sheetPath]) sheetPath = Object.keys(z).filter(k => k.startsWith("xl/worksheets/")).sort()[0];
+  if (!sheetPath) throw new Error("no worksheet found");
+  const ss = z["xl/sharedStrings.xml"] ? byTag(xmlDoc(z["xl/sharedStrings.xml"]), "si").map(si => byTag(si, "t").map(t => t.textContent).join("")) : [];
+  const rows = [];
+  for (const r of byTag(xmlDoc(z[sheetPath]), "row")){
+    const arr = [];
+    for (const c of byTag(r, "c")){
+      const ref = c.getAttribute("r") || ""; let col = 0;
+      for (const ch of ref.replace(/\d+/g, "")) col = col * 26 + ch.charCodeAt(0) - 64;
+      const t = c.getAttribute("t"), v = byTag(c, "v")[0];
+      let val = "";
+      if (t === "s" && v) val = ss[+v.textContent] ?? "";
+      else if (t === "inlineStr") val = byTag(c, "t").map(x => x.textContent).join("");
+      else if (v) val = v.textContent;
+      arr[(col || arr.length + 1) - 1] = val;
+    }
+    rows.push(Array.from(arr, x => x ?? ""));
+  }
+  return rows;
+}
+function readCsv(text){
+  text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/)[0], cnt = re => (first.match(re) || []).length;
+  const delim = cnt(/\t/g) > cnt(/,/g) ? "\t" : (cnt(/;/g) > cnt(/,/g) ? ";" : ",");
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if (q){ if (ch === '"'){ if (text[i+1] === '"'){ f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === delim){ row.push(f); f = ""; }
+    else if (ch === "\n" || ch === "\r"){ if (ch === "\r" && text[i+1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += ch;
+  }
+  if (f !== "" || row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+const kmNum = s => { if (s == null) return null; s = String(s).trim().replace(/,/g, ""); if (s === "" || /^(na|nan|--|-)$/i.test(s)) return null; const v = Number(s); return isFinite(v) ? v : null; };
+function toSeries(rows){
+  const body = rows.filter(r => r.some(c => String(c).trim() !== ""));
+  if (body.length < 2) throw new Error("the sheet has no data rows");
+  const start = kmNum(body[0][0]) === null ? 1 : 0;
+  if (Math.max(...body.map(r => r.length)) < 5) throw new Error("expected 7 columns: time, cohort 1 (est, lower, upper), cohort 2 (est, lower, upper)");
+  const c1 = [{t:0, s:1, lo:1, hi:1}], c2 = [{t:0, s:1, lo:1, hi:1}];
+  for (const r of body.slice(start)){
+    const t = kmNum(r[0]); if (t === null) continue;
+    const add = (arr, s, lo, hi) => { if (s === null) return; arr.push({t, s, lo: lo ?? s, hi: hi ?? s}); };
+    add(c1, kmNum(r[1]), kmNum(r[2]), kmNum(r[3]));
+    add(c2, kmNum(r[4]), kmNum(r[5]), kmNum(r[6]));
+  }
+  for (const a of [c1, c2]) a.sort((x, y) => x.t - y.t);
+  if (c1.length < 2 && c2.length < 2) throw new Error("no numeric survival values found in columns 2 and 5");
+  return {c1, c2, tmax: Math.max(last(c1).t, last(c2).t)};
+}
+async function kmAddFiles(list){
+  let added = 0; const errs = [];
+  for (const f of list){
+    try{
+      const rows = /\.xlsx$/i.test(f.name) ? await readXlsx(await f.arrayBuffer()) : readCsv(await f.text());
+      const data = toSeries(rows);
+      if (kmFiles.length === 1 && kmFiles[0].sample) kmFiles = [];
+      kmFiles.push({name: f.name, outcome: f.name.replace(/\.[^.]+$/, ""), data}); added++;
+    }catch(err){ errs.push(`${f.name}: ${err.message}`); }
+  }
+  if (added) kmSel = kmFiles.length - added;
+  kmSay(errs.join("\n"));
+  kmRenderList(); kmDraw();
+}
+
+function pretty(lo, hi, n = 5){
+  const cell = (hi - lo) / n, U = 10 ** Math.floor(Math.log10(cell)), h = 1.5, h5 = .5 + 1.5 * h;
+  let unit = U;
+  if (2*U - cell < h*(cell - unit)){ unit = 2*U; if (5*U - cell < h5*(cell - unit)){ unit = 5*U; if (10*U - cell < h*(cell - unit)) unit = 10*U; } }
+  const ticks = [], eps = unit * 1e-9;
+  for (let v = Math.ceil((lo - eps) / unit) * unit; v <= hi + eps; v += unit) ticks.push(Math.abs(v) < eps ? 0 : v);
+  return {ticks, dec: Math.max(0, -Math.floor(Math.log10(unit) + 1e-9))};
+}
+function kmRender(canvas, file, o){
+  const dpi = Math.min(1200, Math.max(72, +o.dpi || 300)), W = Math.round((+o.w || 7) * dpi), H = Math.round((+o.h || 6) * dpi);
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext("2d"), ps = (+o.pt || 12) * dpi / 72, line = 1.2 * ps;   // R: one margin line = 1.2 × pointsize
+  const lw = v => v * dpi / 96;                                                          // R lwd unit = 1/96 in
+  const font = sz => `${sz}px Arial, Helvetica, sans-serif`;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  const P = {x: 4*line, y: 3*line, w: W - 5*line, h: H - 7*line};                       // par(mar = c(4,4,3,1))
+
+  const d = file.data, inc = o.mode === "inc";
+  const tr = p => inc ? {t:p.t, y:1-p.s, lo:1-p.hi, hi:1-p.lo} : {t:p.t, y:p.s, lo:p.lo, hi:p.hi};
+  const s1 = d.c1.map(tr), s2 = d.c2.map(tr);
+  const xMax = +o.xmax > 0 ? +o.xmax : d.tmax;
+  const vis = [...s1, ...s2].filter(p => p.t <= xMax);
+  let y0, y1;
+  if (inc){ y0 = 0; y1 = +o.ymax > 0 ? +o.ymax : Math.max(...vis.map(p => p.y)) + 0.005; }
+  else { y1 = +o.ymax > 0 ? +o.ymax : 1; y0 = Math.max(0, Math.min(...vis.map(p => p.y)) - 0.005); }
+  if (!(y1 > y0)) y1 = y0 + 0.01;
+  const ux = [-0.04*xMax, 1.04*xMax], uy = [y0 - 0.04*(y1-y0), y1 + 0.04*(y1-y0)];   // R adds 4% on each side
+  const X = t => P.x + (t - ux[0]) / (ux[1] - ux[0]) * P.w, Y = v => P.y + P.h - (v - uy[0]) / (uy[1] - uy[0]) * P.h;
+  const col = o.style === "color" ? ["#1f4e9c", "#c0392b"] : ["#000", "#000"];
+  const dash = o.style === "color" ? [[], []] : [[], [lw(8), lw(8)]];
+
+  g.save(); g.beginPath(); g.rect(P.x, P.y, P.w, P.h); g.clip();
+  const pts = (s, key) => {
+    const a = [];
+    s.forEach((p, i) => { if (i && o.step) a.push([p.t, s[i-1][key]]); a.push([p.t, p[key]]); });
+    if (s.length && last(s).t < xMax) a.push([xMax, last(s)[key]]);
+    return a;
+  };
+  if (o.ci) [s1, s2].forEach((s, k) => {
+    if (s.length < 2) return;
+    g.beginPath(); [...pts(s, "hi"), ...pts(s, "lo").reverse()].forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v))); g.closePath();
+    g.fillStyle = o.style === "color" ? (k ? "rgba(192,57,43,.15)" : "rgba(31,78,156,.15)") : "rgba(0,0,0,.15)"; g.fill();
+  });
+  [s1, s2].forEach((s, k) => {
+    if (s.length < 2) return;
+    g.beginPath(); pts(s, "y").forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v)));
+    g.strokeStyle = col[k]; g.lineWidth = lw(2); g.setLineDash(dash[k]); g.stroke();
+  });
+  g.restore(); g.setLineDash([]);
+
+  g.strokeStyle = "#000"; g.lineWidth = lw(1); g.strokeRect(P.x, P.y, P.w, P.h);
+  g.fillStyle = "#000"; g.font = font(ps); g.textAlign = "center"; g.textBaseline = "alphabetic";
+  const tick = 0.5 * line, xt = pretty(ux[0], ux[1]), yt = pretty(uy[0], uy[1]);
+  for (const v of xt.ticks){ const x = X(v); g.beginPath(); g.moveTo(x, P.y + P.h); g.lineTo(x, P.y + P.h + tick); g.stroke(); g.fillText(v.toFixed(xt.dec), x, P.y + P.h + 1.75*line); }
+  for (const v of yt.ticks){
+    const y = Y(v); g.beginPath(); g.moveTo(P.x, y); g.lineTo(P.x - tick, y); g.stroke();
+    g.save(); g.translate(P.x - 1.25*line, y); g.rotate(-Math.PI/2); g.fillText(v.toFixed(yt.dec), 0, 0); g.restore();
+  }
+  g.fillText(o.xlab, P.x + P.w/2, P.y + P.h + 3.75*line);
+  g.save(); g.translate(P.x - 2.75*line, P.y + P.h/2); g.rotate(-Math.PI/2); g.fillText(o.ylab.replace(/\{outcome\}/g, file.outcome), 0, 0); g.restore();
+  if (o.title){ g.font = `bold ${font(ps*1.2)}`; g.fillText(o.title.replace(/\{outcome\}/g, file.outcome), P.x + P.w/2, P.y - 1.5*line); }
+
+  if (o.legpos !== "none"){                                                             // legend(bty = "n", cex = 0.9)
+    const fs = ps * 0.9, lh = fs * 1.2, segW = fs * 2, gap = fs * 0.5, pad = fs * 0.6;
+    g.font = font(fs);
+    const labs = [o.lab1, o.lab2], tw = Math.max(...labs.map(s => g.measureText(s).width));
+    const bw = 2*pad + segW + gap + tw, bh = pad + lh*2;
+    const lx = o.legpos.endsWith("left") ? P.x : P.x + P.w - bw, ly = o.legpos.startsWith("top") ? P.y : P.y + P.h - bh;
+    labs.forEach((s, k) => {
+      const cy = ly + pad*0.5 + lh*(k + 0.5);
+      g.beginPath(); g.moveTo(lx + pad, cy); g.lineTo(lx + pad + segW, cy);
+      g.strokeStyle = col[k]; g.lineWidth = lw(2); g.setLineDash(dash[k]); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#000"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(s, lx + pad + segW + gap, cy);
+    });
+  }
+  return {W, H, dpi};
+}
+function kmTiffFor(file){
+  const c = document.createElement("canvas"), r = kmRender(c, file, kmOpt());
+  return encodeTIFF(c.getContext("2d").getImageData(0, 0, r.W, r.H).data, r.W, r.H, r.dpi);
+}
+const safeName = (s, ext) => (s || "plot").replace(/[\\/:*?"<>|]+/g, "_").trim() + ext;
+function kmSay(t){ kmEl("msg").textContent = t; }
+function kmRenderList(){
+  const ul = kmEl("files"); ul.textContent = "";
+  kmFiles.forEach((f, i) => {
+    const li = document.createElement("li"); if (i === kmSel) li.className = "sel";
+    const r = document.createElement("input"); r.type = "radio"; r.name = "km-pick"; r.className = "radio"; r.checked = i === kmSel; r.setAttribute("aria-label", "Preview " + f.name);
+    r.onchange = () => { kmSel = i; kmRenderList(); kmDraw(); };
+    const mid = document.createElement("div");
+    const inp = document.createElement("input"); inp.type = "text"; inp.value = f.outcome; inp.setAttribute("aria-label", "Outcome name");
+    const sm = document.createElement("small");
+    const sub = () => { sm.textContent = (f.sample ? "Sample data · " : "") + f.name + " → " + safeName(f.outcome, ".tiff"); };
+    inp.oninput = () => { f.outcome = inp.value; sub(); if (i === kmSel) kmDraw(); };
+    inp.onfocus = () => { if (kmSel !== i){ kmSel = i; kmRenderList(); kmDraw(); } };
+    sub(); mid.append(inp, sm);
+    const x = document.createElement("button"); x.type = "button"; x.className = "mini"; x.textContent = "✕"; x.setAttribute("aria-label", "Remove " + f.name);
+    x.onclick = () => { kmFiles.splice(i, 1); kmSel = Math.max(0, Math.min(kmSel, kmFiles.length - 1)); kmRenderList(); kmDraw(); };
+    li.append(r, mid, x); ul.append(li);
+  });
+  kmEl("sampleNote").textContent = kmFiles.length === 1 && kmFiles[0].sample ? "Showing made-up sample curves until you add your own file." : "";
+  kmButtons();
+}
+function kmButtons(){
+  const none = !kmFiles.length;
+  kmEl("saveOne").disabled = none || !canSave(); kmEl("saveAll").disabled = none || !canSave() || kmFiles.length < 2;
+  if (dlReady && inClaude && !dl) kmSay(BLOCKED);
+}
+function kmDraw(){
+  if ($("view-km").hidden) return;
+  const f = kmFiles[kmSel], c = kmEl("cv");
+  if (!f){ c.width = 700; c.height = 600; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,700,600); g.fillStyle = "#888"; g.font = "20px Arial"; g.textAlign = "center"; g.fillText("Add an .xlsx or .csv file to see the plot", 350, 300); kmEl("dims").textContent = ""; kmEl("pvTitle").textContent = "Preview"; return; }
+  const o = kmSaveSettings(), r = kmRender(c, f, o);
+  kmEl("pvTitle").textContent = "Preview · " + f.outcome;
+  kmEl("dims").textContent = `${r.W} × ${r.H} px · ${o.w} × ${o.h} in at ${r.dpi} dpi`;
+}
+kmEl("saveOne").onclick = async () => {
+  const f = kmFiles[kmSel]; if (!f) return;
+  try { kmSay("Rendering…"); const ok = await saveBlob(safeName(f.outcome, ".tiff"), kmTiffFor(f)); kmSay(ok ? "Saved " + safeName(f.outcome, ".tiff") : "Not saved."); }
+  catch(e){ kmSay("Could not save: " + errText(e)); }
+};
+kmEl("saveAll").onclick = async () => {
+  let n = 0;
+  for (const f of kmFiles){
+    try { kmSay(`Saving ${n + 1} of ${kmFiles.length}…`); if (await saveBlob(safeName(f.outcome, ".tiff"), kmTiffFor(f))) n++; }
+    catch(e){ kmSay("Could not save " + f.name + ": " + errText(e)); return; }
+    await new Promise(r => setTimeout(r, 400));
+  }
+  kmSay(`Saved ${n} of ${kmFiles.length} TIFF files.`);
+};
+for (const k of KM_KEYS) kmEl(k).addEventListener(k === "mode" ? "change" : "input", () => {
+  if (k === "mode"){ const yl = kmEl("ylab"); if (kmEl("mode").value === "surv" && yl.value === KM_DEF.ylab) yl.value = "Survival Probability"; if (kmEl("mode").value === "inc" && yl.value === "Survival Probability") yl.value = KM_DEF.ylab; }
+  kmDraw();
+});
+kmEl("reset").onclick = () => { try { localStorage.removeItem("kmtiff.settings"); } catch(e) {} kmLoadSettings(); kmDraw(); };
+
+function kmSample(){
+  const mk = (rate, seed) => { const a = [{t:0,s:1,lo:1,hi:1}]; let s = 1, x = seed;
+    for (let t = 30; t <= 4400; t += 37){ x = (x * 9301 + 49297) % 233280; if (x / 233280 < 0.55){ s *= 1 - rate * (0.5 + x/233280); const w = 0.004 + (1 - s) * 0.25; a.push({t, s, lo: s - w, hi: Math.min(1, s + w)}); } }
+    return a; };
+  return {name: "sample.csv", outcome: "Sample Outcome", sample: true, data: {c1: mk(0.00035, 7), c2: mk(0.00022, 11), tmax: 4400}};
+}
+
+/* =================== FOREST PLOT =================== */
+const fpEl = id => $("fp-" + id);
+const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+let fpRows = [], fpUid = 0;
+
+function wkids(el, local){ return Array.from(el.children).filter(c => c.namespaceURI === W_NS && c.localName === local); }
+function paraText(p){ return Array.from(p.getElementsByTagNameNS(W_NS, "t")).map(t => t.textContent).join("").trim(); }
+function flatten(body){
+  const items = [];
+  const walk = el => {
+    for (const c of el.children){
+      if (c.namespaceURI !== W_NS) continue;
+      if (c.localName === "p"){ const t = paraText(c); if (t) items.push({type:"p", text:t}); }
+      else if (c.localName === "tbl"){
+        for (const tr of wkids(c, "tr")){
+          const cells = wkids(tr, "tc").map(tc => wkids(tc, "p").map(paraText).join(" ").trim());
+          items.push({type:"r", cells: cells.filter(x => x !== "")});
+          for (const tc of wkids(tr, "tc")) for (const sub of wkids(tc, "tbl")) walk({children:[sub]});
+        }
+      } else if (c.localName === "sdt" || c.localName === "sdtContent") walk(c);
+    }
+  };
+  walk(body);
+  return items;
+}
+const fNum = s => { const v = parseFloat(String(s).replace(/,/g, "")); return isFinite(v) ? v : null; };
+const fCi = s => { const m = String(s).match(/\(?\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)?/); return m ? [fNum(m[1]), fNum(m[2])] : [null, null]; };
+function parseReport(items, fileName){
+  let i0 = items.findIndex(it => it.type === "p" && /^Results$/i.test(it.text)); if (i0 < 0) i0 = 0;
+  const out = []; let cur = null, section = null;
+  for (let i = i0; i < items.length; i++){
+    const it = items[i], text = it.type === "p" ? it.text : it.cells.join(" | ");
+    if (/^Appendix A/i.test(text)) break;
+    const title = (it.type === "p" ? it.text : (it.cells.length === 1 ? it.cells[0] : "")).match(/^(\d{1,3})\s+(\S.*)$/);
+    if (title && !/patients|data points|excluded/i.test(title[2])){ cur = {name: title[2].trim(), cohorts:{}, HR:null, RR:null, OR:null, logrank:null, prop:null}; out.push(cur); section = null; continue; }
+    if (!cur) continue;
+    if (/^Risk analysis/i.test(text)){ section = "risk"; continue; }
+    if (/^Kaplan\s*-\s*Meier/i.test(text)){ section = "km"; continue; }
+    if (/^Number of instances/i.test(text)){ section = "inst"; continue; }
+    if (it.type !== "r") continue;
+    const c = it.cells;
+    if (/^[12]$/.test(c[0]) && c.length >= 4 && (section === "km" || section === "risk")){
+      if (section === "km" || !cur.cohorts[c[0]]) cur.cohorts[c[0]] = {name:c[1], n:fNum(c[2]), events:fNum(c[3])}; continue;
+    }
+    if (c[0] === "Risk Ratio"){ const [l,u] = fCi(c[2]); cur.RR = {est:fNum(c[1]), lo:l, hi:u}; continue; }
+    if (c[0] === "Odds Ratio"){ const [l,u] = fCi(c[2]); cur.OR = {est:fNum(c[1]), lo:l, hi:u}; continue; }
+    if (c[0] === "Log-Rank Test"){ cur.logrank = fNum(c[3]); continue; }
+    if (/^Hazard Ratio and Proportionality/i.test(c[0])){ const [l,u] = fCi(c[2]); cur.HR = {est:fNum(c[1]), lo:l, hi:u}; cur.prop = fNum(c[5]); continue; }
+  }
+  return out.filter(o => o.HR || o.RR || o.OR).map(o => ({...o, id: ++fpUid, file: fileName, label: o.name, show: true}));
+}
+function normCdf(z){
+  const t = 1/(1+0.3275911*Math.abs(z));
+  const y = 1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-z*z/2);
+  return z >= 0 ? (1+y)/2 : (1-y)/2;
+}
+function waldP(m){
+  if (!m || !(m.est > 0 && m.lo > 0 && m.hi > 0)) return null;
+  const se = (Math.log(m.hi) - Math.log(m.lo)) / (2*1.959964);
+  return se > 0 ? 2*(1 - normCdf(Math.abs(Math.log(m.est)/se))) : null;
+}
+const stars = p => p == null ? "" : p < 0.001 ? "***" : p < 0.01 ? "**" : p < 0.05 ? "*" : "";
+const fmtP = p => p == null ? "—" : p < 0.001 ? "<0.001" : p.toFixed(3);
+
+async function fpAddFiles(list){
+  const msgs = [];
+  for (const f of list){
+    try{
+      const z = await unzip(await f.arrayBuffer(), n => n === "word/document.xml");
+      if (!z["word/document.xml"]) throw new Error("not a Word report");
+      const body = xmlDoc(z["word/document.xml"]).getElementsByTagNameNS(W_NS, "body")[0];
+      const found = parseReport(flatten(body), f.name);
+      if (fpRows.length && fpRows.every(r => r.sample)) fpRows = [];
+      fpRows.push(...found);
+      msgs.push(`${f.name}: ${found.length} outcome(s)${found.length ? " — " + found.map(o => o.name).join(", ") : ". Is this a Compare Outcomes report?"}`);
+    }catch(err){ msgs.push(`${f.name}: ${err.message}`); }
+  }
+  fpEl("log").textContent = msgs.join("\n");
+  fpRenderTable(); fpRenderPlot();
+}
+function fpRenderTable(){
+  const m = fpEl("measure").value, tb = fpEl("tbl").tBodies[0];
+  fpEl("sampleNote").textContent = fpRows.length && fpRows.every(r => r.sample) ? "Showing made-up sample outcomes until you add your own report." : "";
+  if (!fpRows.length){ tb.innerHTML = '<tr><td colspan="12" class="empty">No reports loaded yet.</td></tr>'; return; }
+  const nTxt = c => c && c.n != null ? `${c.events} / ${c.n.toLocaleString()}` : "";
+  tb.innerHTML = fpRows.map((r, i) => {
+    const e = r[m];
+    return `<tr data-i="${i}">
+      <td><input type="checkbox" data-k="show" ${r.show ? "checked" : ""} aria-label="Show ${esc(r.label)}"></td>
+      <td><button type="button" class="mini" data-mv="-1" aria-label="Move up">▲</button> <button type="button" class="mini" data-mv="1" aria-label="Move down">▼</button></td>
+      <td><input type="text" data-k="label" value="${esc(r.label)}" aria-label="Label"></td>
+      <td class="empty">${esc(r.file)}</td>
+      <td class="n">${esc(nTxt(r.cohorts["1"]))}</td><td class="n">${esc(nTxt(r.cohorts["2"]))}</td>
+      <td class="n">${e ? e.est.toFixed(3) : "—"}</td>
+      <td class="n">${e ? `(${e.lo.toFixed(3)}, ${e.hi.toFixed(3)})` : "—"}</td>
+      <td class="n">${fmtP(waldP(e))}</td>
+      <td class="n">${m === "HR" ? fmtP(r.logrank) : "—"}</td>
+      <td class="n">${m === "HR" ? fmtP(r.prop) : "—"}</td>
+      <td><button type="button" class="mini" data-rm="1" aria-label="Remove">✕</button></td></tr>`;
+  }).join("");
+}
+fpEl("tbl").addEventListener("input", ev => {
+  const tr = ev.target.closest("tr[data-i]"); if (!tr) return;
+  const r = fpRows[+tr.dataset.i], k = ev.target.dataset.k;
+  if (k === "label") r.label = ev.target.value;
+  if (k === "show") r.show = ev.target.checked;
+  fpRenderPlot();
+});
+fpEl("tbl").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const i = +b.closest("tr").dataset.i;
+  if (b.dataset.rm){ fpRows.splice(i, 1); }
+  else { const j = i + (+b.dataset.mv); if (j < 0 || j >= fpRows.length) return; [fpRows[i], fpRows[j]] = [fpRows[j], fpRows[i]]; }
+  fpRenderTable(); fpRenderPlot();
+});
+
+function niceTicks(lo, hi){
+  let t = [0.01,0.02,0.05,0.1,0.2,0.25,0.5,0.75,1,1.5,2,3,4,5,10,20,50,100].filter(v => v >= lo*0.999 && v <= hi*1.001);
+  if (t.length > 7) t = t.filter(v => [0.01,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100].includes(v));
+  if (!t.includes(1)) t.push(1);
+  return t.sort((a,b) => a-b);
+}
+const fmtTick = v => v === 1 ? "1.0" : v.toFixed(2);
+function fpSVG(){
+  const m = fpEl("measure").value, d = Math.max(1, Math.min(4, +fpEl("dec").value || 2));
+  const data = fpRows.filter(r => r.show && r[m]);
+  const showN = fpEl("showN").checked, starSrc = fpEl("starSrc").value;
+  const fs = 13, rowH = 34, top = 34, bottomPad = 64;
+  const ctx = document.createElement("canvas").getContext("2d");
+  const tw = s => { ctx.font = `${fs}px Arial`; return ctx.measureText(s).width; };
+  const twb = s => { ctx.font = `bold ${fs}px Arial`; return ctx.measureText(s).width; };
+  const nTxt = c => c && c.n != null ? `${c.events}/${c.n.toLocaleString()}` : "";
+  const ciTxt = r => {
+    const e = r[m], p = starSrc === "wald" ? waldP(e) : starSrc === "logrank" && m === "HR" ? r.logrank : null;
+    return `(${e.lo.toFixed(d)},${e.hi.toFixed(d)})${starSrc === "none" ? "" : stars(p)}`;
+  };
+  const hv = fpEl("hdrVar").value, he = fpEl("hdrEst").value;
+  const labW = Math.max(160, twb(hv), ...data.map(r => tw(r.label))) + 30;
+  const nW = showN ? Math.max(twb("Events/N (C1)"), ...data.map(r => tw(nTxt(r.cohorts["1"])))) + 24 : 0;
+  const n2W = showN ? Math.max(twb("Events/N (C2)"), ...data.map(r => tw(nTxt(r.cohorts["2"])))) + 24 : 0;
+  const estW = Math.max(twb(he), 50) + 16, ciW = Math.max(twb("(95% CI)"), ...data.map(r => tw(ciTxt(r)))) + 30;
+  const plotW = 400, xLab = 10, xN2 = xLab + labW + nW, xEst = xN2 + n2W, xCI = xEst + estW + 10, x0 = xCI + ciW + 30;
+  const width = x0 + plotW + 30, height = top + rowH*(data.length + 0.6) + bottomPad;
+  let lo = Math.min(...data.map(r => r[m].lo), 1), hi = Math.max(...data.map(r => r[m].hi), 1);
+  lo = +fpEl("xmin").value > 0 ? +fpEl("xmin").value : Math.min(0.5, lo*0.85);
+  hi = +fpEl("xmax").value > 0 ? +fpEl("xmax").value : Math.max(2, hi*1.15);
+  const L = Math.log, X = v => x0 + (L(Math.min(Math.max(v, lo), hi)) - L(lo)) / (L(hi) - L(lo)) * plotW;
+  const yAxis = top + rowH*(data.length + 0.4);
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="Arial, Helvetica, sans-serif" font-size="${fs}"><rect width="100%" height="100%" fill="#fff"/>`;
+  const head = (x, t, a = "start") => `<text x="${x}" y="${top-14}" font-weight="bold" text-anchor="${a}">${esc(t)}</text>`;
+  s += head(xLab, hv);
+  if (showN) s += head(xN2 - 14, "Events/N (C1)", "end") + head(xEst - 14, "Events/N (C2)", "end");
+  s += head(xEst + estW - 8, he, "end") + head(xCI, "(95% CI)");
+  s += `<line x1="${X(1)}" y1="${top-8}" x2="${X(1)}" y2="${yAxis}" stroke="#777" stroke-width="1"/>`;
+  data.forEach((r, i) => {
+    const y = top + rowH*(i + 0.5) + 4, e = r[m];
+    s += `<text x="${xLab}" y="${y+4}">${esc(r.label)}</text>`;
+    if (showN) s += `<text x="${xN2-14}" y="${y+4}" text-anchor="end">${esc(nTxt(r.cohorts["1"]))}</text><text x="${xEst-14}" y="${y+4}" text-anchor="end">${esc(nTxt(r.cohorts["2"]))}</text>`;
+    s += `<text x="${xEst + estW - 8}" y="${y+4}" text-anchor="end">${e.est.toFixed(d)}</text><text x="${xCI}" y="${y+4}">${esc(ciTxt(r))}</text>`;
+    const a = X(e.lo), b = X(e.hi), c = X(e.est), sw = `stroke="#000" stroke-width="1.4"`;
+    s += `<line x1="${a}" y1="${y}" x2="${b}" y2="${y}" ${sw}/>`;
+    s += e.lo >= lo ? `<line x1="${a}" y1="${y-6}" x2="${a}" y2="${y+6}" ${sw}/>` : `<path d="M${a+7},${y-5} L${a},${y} L${a+7},${y+5}" fill="none" ${sw}/>`;
+    s += e.hi <= hi ? `<line x1="${b}" y1="${y-6}" x2="${b}" y2="${y+6}" ${sw}/>` : `<path d="M${b-7},${y-5} L${b},${y} L${b-7},${y+5}" fill="none" ${sw}/>`;
+    s += `<rect x="${c-7.5}" y="${y-7.5}" width="15" height="15" fill="#000"/>`;
+  });
+  s += `<line x1="${x0}" y1="${yAxis}" x2="${x0+plotW}" y2="${yAxis}" stroke="#000" stroke-width="1.2"/>`;
+  for (const t of niceTicks(lo, hi)) s += `<line x1="${X(t)}" y1="${yAxis}" x2="${X(t)}" y2="${yAxis+6}" stroke="#000" stroke-width="1.2"/><text x="${X(t)}" y="${yAxis+22}" text-anchor="middle">${fmtTick(t)}</text>`;
+  s += `<text x="${x0 + plotW/2}" y="${yAxis+42}" text-anchor="middle">${esc(fpEl("axisLbl").value)}</text>`;
+  if (starSrc !== "none") s += `<text x="${xLab}" y="${height-8}" font-size="11" fill="#555">* p&lt;0.05, ** p&lt;0.01, *** p&lt;0.001${starSrc === "wald" ? " (Wald test from 95% CI)" : " (log-rank test)"}</text>`;
+  return s + "</svg>";
+}
+const fpHasData = () => fpRows.some(r => r.show && r[fpEl("measure").value]);
+function fpRenderPlot(){
+  if ($("view-forest").hidden) return;
+  fpEl("plot").innerHTML = fpHasData() ? fpSVG() : '<p class="empty" style="padding:20px">Add a TriNetX report to see the forest plot.</p>';
+  fpButtons();
+}
+function fpButtons(){
+  const ok = fpHasData() && canSave();
+  fpEl("tiff").disabled = !ok; fpEl("svg").disabled = !ok; fpEl("csv").disabled = !fpRows.length || !canSave();
+  if (dlReady && inClaude && !dl) fpEl("msg").textContent = BLOCKED;
+}
+function fpTiff(dpi){
+  return new Promise((resolve, reject) => {
+    const img = new Image(), sc = dpi / 96;
+    img.onload = () => {
+      const w = Math.round(img.width*sc), h = Math.round(img.height*sc), cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.scale(sc, sc); g.drawImage(img, 0, 0);
+      try { resolve(encodeTIFF(g.getImageData(0, 0, w, h).data, w, h, dpi)); }
+      catch(e){ reject(new Error("this browser blocked reading the drawn plot. Use Download SVG, or open the file in Google Chrome or Microsoft Edge")); }
+    };
+    img.onerror = () => reject(new Error("could not render the plot"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(fpSVG());
+  });
+}
+async function fpSave(name, make){
+  try { fpEl("msg").textContent = "Rendering…"; const ok = await saveBlob(name, await make()); fpEl("msg").textContent = ok ? "Saved " + name : "Not saved."; }
+  catch(e){ fpEl("msg").textContent = "Could not save: " + errText(e); }
+}
+fpEl("tiff").onclick = () => fpSave("forest_plot.tiff", () => fpTiff(Math.min(1200, Math.max(72, +fpEl("dpi").value || 300))));
+fpEl("svg").onclick = () => fpSave("forest_plot.svg", async () => new Blob([fpSVG()], {type: "image/svg+xml"}));
+fpEl("csv").onclick = () => fpSave("extracted_outcomes.csv", async () => {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["file","outcome","label","cohort1","n1","events1","cohort2","n2","events2","HR","HR_lo","HR_hi","HR_p_wald","logrank_p","proportionality_p","RR","RR_lo","RR_hi","OR","OR_lo","OR_hi"];
+  const lines = fpRows.map(r => { const c1 = r.cohorts["1"]||{}, c2 = r.cohorts["2"]||{}, H = r.HR||{}, R = r.RR||{}, O = r.OR||{};
+    return [r.file,r.name,r.label,c1.name,c1.n,c1.events,c2.name,c2.n,c2.events,H.est,H.lo,H.hi,waldP(r.HR)?.toPrecision(4),r.logrank,r.prop,R.est,R.lo,R.hi,O.est,O.lo,O.hi].map(q).join(","); });
+  return new Blob(["﻿" + [head.join(","), ...lines].join("\r\n")], {type: "text/csv"});
+});
+fpEl("clear").onclick = () => { fpRows = []; fpEl("log").textContent = ""; fpRenderTable(); fpRenderPlot(); };
+fpEl("measure").onchange = () => {
+  const m = fpEl("measure").value, lab = {HR:"adjusted HR", RR:"adjusted RR", OR:"adjusted OR"}[m];
+  fpEl("hdrEst").value = lab; fpEl("axisLbl").value = lab + " (95%CI)";
+  if (m !== "HR" && fpEl("starSrc").value === "logrank") fpEl("starSrc").value = "wald";
+  fpRenderTable(); fpRenderPlot();
+};
+for (const id of ["hdrVar","hdrEst","axisLbl","starSrc","xmin","xmax","showN","dec"]) fpEl(id).addEventListener("input", fpRenderPlot);
+function fpSample(){
+  const mk = (name, est, lo, hi, lr) => ({id: ++fpUid, file: "sample", name, label: name, show: true, sample: true, cohorts: {}, HR: {est, lo, hi}, RR: null, OR: null, logrank: lr, prop: null});
+  return [mk("Outcome A", 1.42, 1.15, 1.75, 0.001), mk("Outcome B", 0.86, 0.66, 1.12, 0.27), mk("Outcome C", 1.18, 0.94, 1.48, 0.15)];
+}
+
+/* =================== drop zones, startup =================== */
+function wireDrop(prefix, handler){
+  const drop = $(prefix + "-drop"), input = $(prefix + "-file");
+  drop.onclick = () => input.click();
+  drop.onkeydown = e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); input.click(); } };
+  input.onchange = e => { handler(Array.from(e.target.files)); e.target.value = ""; };
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); handler(Array.from(e.dataTransfer.files)); };
+}
+wireDrop("km", kmAddFiles);
+wireDrop("fp", list => fpAddFiles(list.filter(f => /\.docx$/i.test(f.name))));
+saveWatchers.push(kmButtons, fpButtons);
+window.addEventListener("hashchange", route);
+
+// hooks for automated checks
+window.kmAddFiles = kmAddFiles; window.kmTiff = () => kmTiffFor(kmFiles[kmSel]);
+window.fpLoadXml = (xml, name) => { const found = parseReport(flatten(xmlDoc(xml).getElementsByTagNameNS(W_NS, "body")[0]), name); if (fpRows.every(r => r.sample)) fpRows = []; fpRows.push(...found); fpRenderTable(); fpRenderPlot(); return found.length; };
+window.fpTiff = () => fpTiff(300);
+
+kmLoadSettings();
+kmFiles = [kmSample()]; kmRenderList();
+fpRows = fpSample(); fpRenderTable();
+route();
+window.__plotsReady = true;
+}
+</script>
+<script>
+/* Old-style JavaScript on purpose: if the main script above could not run in this browser, this still runs and says so. */
+(function(){
+  var ok = window.__plotsReady === true && !!window.Promise && !!window.TextDecoder && !!window.DOMParser && !!window.Blob && !!window.DataView;
+  if (!ok) document.getElementById("compat").hidden = false;
+})();
+</script>
+</body>
+</html>
