@@ -620,6 +620,14 @@ function flatten(body){
   walk(body);
   return items;
 }
+/* TriNetX reports put each part of the report in its own <w:body> (Word itself uses one), so read them all, in order. */
+function docItems(xml){
+  const doc = xmlDoc(xml);
+  if (doc.getElementsByTagName("parsererror").length) throw new Error("the Word file could not be read");
+  const bodies = Array.from(doc.getElementsByTagNameNS(W_NS, "body"));
+  if (!bodies.length) throw new Error("not a Word report");
+  return bodies.flatMap(flatten);
+}
 const fNum = s => { const v = parseFloat(String(s).replace(/,/g, "")); return isFinite(v) ? v : null; };
 const fCi = s => { const m = String(s).match(/\(?\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)?/); return m ? [fNum(m[1]), fNum(m[2])] : [null, null]; };
 function parseReport(items, fileName){
@@ -665,8 +673,7 @@ async function fpAddFiles(list){
     try{
       const z = await unzip(await f.arrayBuffer(), n => n === "word/document.xml");
       if (!z["word/document.xml"]) throw new Error("not a Word report");
-      const body = xmlDoc(z["word/document.xml"]).getElementsByTagNameNS(W_NS, "body")[0];
-      const found = parseReport(flatten(body), f.name);
+      const found = parseReport(docItems(z["word/document.xml"]), f.name);
       if (fpRows.length && fpRows.every(r => r.sample)) fpRows = [];
       fpRows.push(...found);
       msgs.push(`${f.name}: ${found.length} outcome(s)${found.length ? " — " + found.map(o => o.name).join(", ") : ". Is this a Compare Outcomes report?"}`);
@@ -833,7 +840,7 @@ window.addEventListener("hashchange", route);
 
 // hooks for automated checks
 window.kmAddFiles = kmAddFiles; window.kmTiff = () => kmTiffFor(kmFiles[kmSel]);
-window.fpLoadXml = (xml, name) => { const found = parseReport(flatten(xmlDoc(xml).getElementsByTagNameNS(W_NS, "body")[0]), name); if (fpRows.every(r => r.sample)) fpRows = []; fpRows.push(...found); fpRenderTable(); fpRenderPlot(); return found.length; };
+window.fpLoadXml = (xml, name) => { const found = parseReport(docItems(xml), name); if (fpRows.every(r => r.sample)) fpRows = []; fpRows.push(...found); fpRenderTable(); fpRenderPlot(); return found.length; };
 window.fpTiff = () => fpTiff(300);
 
 kmLoadSettings();
